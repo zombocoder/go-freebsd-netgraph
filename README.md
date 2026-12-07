@@ -2,7 +2,7 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/zombocoder/go-freebsd-netgraph.svg)](https://pkg.go.dev/github.com/zombocoder/go-freebsd-netgraph)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
-[![FreeBSD](https://img.shields.io/badge/FreeBSD-14.3--RELEASE--p3-AB2B28?logo=freebsd&logoColor=white)](https://www.freebsd.org/releases/)
+[![FreeBSD](https://img.shields.io/badge/FreeBSD-14.3%20%7C%2015.1-AB2B28?logo=freebsd&logoColor=white)](https://www.freebsd.org/releases/)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 
 Go bindings for FreeBSD's [netgraph(4)](https://man.freebsd.org/netgraph/4)
@@ -20,7 +20,7 @@ level of abstraction `libnetgraph` itself offers.
 
 | | |
 |---|---|
-| OS | FreeBSD 13.2+ — **only 14.3-RELEASE-p3 has actually been tested** |
+| OS | FreeBSD 13.2+ — **only 14.3-RELEASE-p3 and 15.1-RELEASE-p6 have actually been tested** |
 | Go | **1.26** (`go.mod` requires it; see [Toolchain](#toolchain) below) |
 | C toolchain | required — this package uses cgo against the system `libnetgraph` |
 | Privileges | **root**, for anything that touches the kernel |
