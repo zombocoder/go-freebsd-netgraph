@@ -4,6 +4,8 @@ package netgraph
 
 import (
 	"errors"
+	"math"
+	"syscall"
 	"testing"
 )
 
@@ -120,5 +122,19 @@ func TestDecodeMsgCmdStrStopsAtFirstNUL(t *testing.T) {
 	}
 	if m.CmdStr != "cmd" {
 		t.Errorf("CmdStr = %q, want %q — decoding must stop at the first NUL, not trim trailing zeros", m.CmdStr, "cmd")
+	}
+}
+
+// SetRecvBuffer refuses a size the kernel cannot take (non-positive, or
+// beyond the int32 setsockopt carries) before any syscall; the socket has
+// no descriptors, so a call that reached the kernel would fail with EBADF.
+func TestSetRecvBufferRejectsNonPositive(t *testing.T) {
+	s := Socket{cs: -1, ds: -1}
+	for _, n := range []int{0, -1, math.MaxInt32 + 1, 1<<32 + 4096} {
+		err := s.SetRecvBuffer(n)
+		var ne *Error
+		if !errors.As(err, &ne) || !errors.Is(err, syscall.EINVAL) {
+			t.Errorf("SetRecvBuffer(%d) = %v, want *Error wrapping EINVAL", n, err)
+		}
 	}
 }

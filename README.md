@@ -117,8 +117,34 @@ response, so a caller that trusts it reads out of bounds. Buffers are sized
 from the sysctl at `Open`, and a mismatch returns `ErrTruncated` rather than
 a short slice.
 
+A reply that does not fit the receive space at all is not delivered: the
+request fails with `ENOBUFS`. That is what list replies run into at scale —
+`LISTNODES`/`LISTNAMES` take about 72 bytes per node and `LISTHOOKS` about
+136 per hook, so at the default they fail above about 283 nodes or 149
+hooks. `SetRecvBuffer(bytes)` raises the control socket's `SO_RCVBUF`
+(up to `kern.ipc.maxsockbuf`, no sysctl change) and later replies are read
+with the size the kernel applied:
+
+```go
+if err := s.SetRecvBuffer(1 << 20); err != nil { // room for ~14k nodes
+	return err
+}
+nodes, err := s.ListNodes()
+```
+
 **4. The ASCII brace trap is documented and demonstrated.**
 See below, and `examples/mkpeer`.
+
+**5. Commands that reply without saying so.**
+`CallAscii` waits for a reply only when the command number carries
+`NGM_HASREPLY`. Some node types reply without it — ng_eiface's `getifname`,
+for one — and there `CallAscii` returns the request and leaves the reply
+unread. `CallAsciiReply` always waits for the reply, matched by token, and
+returns `ErrTimeout` if none comes:
+
+```go
+m, err := s.CallAsciiReply("myeiface:", "getifname", 2*time.Second)
+```
 
 **Also, quietly:** names, hooks, types and paths are validated in Go before
 submission, so you get a specific message instead of a bare `EINVAL`; errors

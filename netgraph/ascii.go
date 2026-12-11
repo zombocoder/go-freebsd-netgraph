@@ -196,6 +196,27 @@ func (s *Socket) CallAscii(path, cmd string, timeout time.Duration) (*Msg, error
 	return s.Call(path, bin.TypeCookie, bin.Cmd, bin.Arg, remaining)
 }
 
+// CallAsciiReply is CallAscii for a command that replies although its
+// command number lacks NGM_HASREPLY, such as ng_eiface's getifname or the
+// commands of ng_policy: it converts cmd at path, sends it and always
+// waits for the node's reply, matched by token, whatever NGM_HASREPLY
+// says. The returned Msg is that reply (Flags carry NGF_RESP). A command
+// that never replies yields ErrTimeout once timeout, shared by the
+// conversion and the wait, has passed.
+func (s *Socket) CallAsciiReply(path, cmd string, timeout time.Duration) (*Msg, error) {
+	start := time.Now()
+
+	bin, err := s.fromAscii(path, cmd, timeout)
+	if err != nil {
+		return nil, err
+	}
+	remaining := timeout - time.Since(start)
+	if remaining <= 0 {
+		return nil, ErrTimeout
+	}
+	return s.Call(path, bin.TypeCookie, bin.Cmd, bin.Arg, remaining)
+}
+
 // ToAscii renders m as ASCII by asking this socket's own node to unparse
 // it. That node is a socket node, so it can only render commands its own
 // type or the generic list defines; use ToAsciiAt to render a

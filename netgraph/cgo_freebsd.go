@@ -185,6 +185,20 @@ func cRecvSpace() int {
 	return int(val)
 }
 
+// cSetRcvBuf sets SO_RCVBUF on the control socket cs to n and returns the
+// size the kernel actually applied (getsockopt), which is what replies
+// must be read with.
+func cSetRcvBuf(cs, n int) (int, syscall.Errno) {
+	if err := syscall.SetsockoptInt(cs, syscall.SOL_SOCKET, syscall.SO_RCVBUF, n); err != nil {
+		return 0, asErrno(err)
+	}
+	eff, err := syscall.GetsockoptInt(cs, syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+	if err != nil {
+		return 0, asErrno(err)
+	}
+	return eff, 0
+}
+
 // cSendData wraps NgSendData, writing one frame to hook on data socket ds.
 //
 // NgSendData is safe to call here, unlike NgSendMsg: its implementation

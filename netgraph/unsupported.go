@@ -88,6 +88,14 @@ func (s *Socket) ReadData(b []byte, timeout time.Duration) (n int, hook string, 
 
 // ASCII conversion.
 
+func (s *Socket) CallAsciiReply(path, cmd string, timeout time.Duration) (*Msg, error) {
+	return nil, ErrNotSupported
+}
+
+func (s *Socket) SetRecvBuffer(bytes int) error {
+	return ErrNotSupported
+}
+
 func (s *Socket) CallAscii(path, cmd string, timeout time.Duration) (*Msg, error) {
 	return nil, ErrNotSupported
 }

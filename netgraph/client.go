@@ -5,7 +5,9 @@ package netgraph
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -15,8 +17,14 @@ import (
 // closed together.
 type Socket struct {
 	cs, ds    int
-	recvspace int
+	recvspace int // net.graph.recvspace when opened: the data socket's read size
 	name      string
+
+	// ctlRecv is the control socket's receive buffer size set by
+	// SetRecvBuffer (0: never set). Recv sizes its buffer from the larger
+	// of this and recvspace; it is atomic because SetRecvBuffer may run
+	// while another goroutine is in Recv.
+	ctlRecv atomic.Int64
 
 	closeOnce sync.Once
 	closeErr  error
@@ -116,7 +124,7 @@ func (s *Socket) Send(path string, cookie, cmd int32, arg []byte) (Token, error)
 // never comes yields ErrTimeout rather than an indefinite hang.
 func (s *Socket) Recv(tok Token, timeout time.Duration) (*Msg, error) {
 	deadline := time.Now().Add(timeout)
-	buf := make([]byte, s.recvspace)
+	buf := make([]byte, s.ctlBufSize())
 
 	for {
 		remaining := time.Until(deadline)
@@ -159,6 +167,39 @@ func (s *Socket) Recv(tok Token, timeout time.Duration) (*Msg, error) {
 		// keep waiting for ours until the deadline expires — this is the
 		// token-matching guarantee this package exists to provide.
 	}
+}
+
+// ctlBufSize is the read size for control replies: the socket's receive
+// buffer, as SetRecvBuffer left it, and never less than
+// net.graph.recvspace.
+func (s *Socket) ctlBufSize() int {
+	return max(int(s.ctlRecv.Load()), s.recvspace)
+}
+
+// SetRecvBuffer sets the control socket's receive buffer (SO_RCVBUF) to
+// bytes, so that replies larger than net.graph.recvspace can be received:
+// a netgraph reply is one datagram, and one that does not fit makes the
+// request fail with ENOBUFS. LISTNODES and LISTNAMES need about 72 bytes
+// per node and LISTHOOKS about 136 per hook, so the default (20480) stops
+// fitting above about 283 nodes or 149 hooks.
+//
+// The kernel's effective size is read back and later replies are read
+// with a buffer of that size. bytes <= 0, and bytes beyond the int32
+// setsockopt(2) takes, are refused with an *Error wrapping syscall.EINVAL
+// before any system call; a size above
+// kern.ipc.maxsockbuf is refused by the kernel and leaves the buffer as
+// it was. It may be called at any time, also while another goroutine is
+// waiting in Recv. The data socket is not changed.
+func (s *Socket) SetRecvBuffer(bytes int) error {
+	if bytes <= 0 || bytes > math.MaxInt32 {
+		return &Error{Op: "setrecvbuffer", Path: s.name, Err: syscall.EINVAL}
+	}
+	eff, errno := cSetRcvBuf(s.cs, bytes)
+	if errno != 0 {
+		return errnoToError("setrecvbuffer", s.name, errno)
+	}
+	s.ctlRecv.Store(int64(eff))
+	return nil
 }
 
 // Call sends a control message and waits for its reply, matched by token.
